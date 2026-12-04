@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>八桑安族語活字典</title>
+  <title>八桑安部落(Pasongan)族語活字典</title>
   <style>
     :root {
       --bg: #FAF7F2;
@@ -320,4 +320,800 @@
     }
 
     .field {
-      margin
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 600;
+      font-size: calc(0.9rem * var(--font-scale));
+    }
+
+    .field input,
+    .field textarea,
+    .field select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 11px;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    .field textarea {
+      min-height: 68px;
+      resize: vertical;
+    }
+
+    .rec-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 6px;
+    }
+
+    .help-note {
+      background: var(--surface-soft);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: calc(0.84rem * var(--font-scale));
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+    }
+
+    .modal-foot {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <h1>八桑安族語活字典</h1>
+        <p>Pasongan 在地詞彙查詢、例句與語音紀錄</p>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="soft" id="fontToggleBtn">Aa+</button>
+        <button type="button" class="soft" id="syncBtn">抓取雲端</button>
+        <button type="button" class="soft" id="cloudModalBtn">雲端設定</button>
+        <button type="button" class="primary" id="openAddBtn">+ 新增詞彙</button>
+      </div>
+    </header>
+
+    <section class="search-box">
+      <div class="search-row">
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="搜尋族語、中文意思或例句..."
+          autocomplete="off"
+        />
+        <button type="button" class="soft" id="clearSearchBtn">清除</button>
+      </div>
+      <div class="filter-bar">
+        <div class="chips" id="categoryChips"></div>
+      </div>
+    </section>
+
+    <div class="meta-bar">
+      <span id="countLabel">共 0 筆詞彙</span>
+      <span id="statusLabel" class="status-msg"></span>
+    </div>
+
+    <main id="entriesList" class="entries"></main>
+  </div>
+
+  <!-- 新增 / 編輯詞彙視窗 -->
+  <div class="modal-backdrop" id="entryModal">
+    <div class="modal">
+      <h2 id="entryModalTitle">新增詞彙</h2>
+      <form id="entryForm">
+        <input type="hidden" id="editId" />
+
+        <div class="field">
+          <label for="wordInput">族語詞彙 *</label>
+          <input type="text" id="wordInput" required placeholder="例如：nga'ay ho" />
+        </div>
+
+        <div class="field">
+          <label for="meaningInput">中文意思 *</label>
+          <input type="text" id="meaningInput" required placeholder="例如：你好／平安" />
+        </div>
+
+        <div class="field">
+          <label for="categoryInput">分類</label>
+          <select id="categoryInput">
+            <option value="日常問候">日常問候</option>
+            <option value="山海與野菜">山海與野菜</option>
+            <option value="部落與文化">部落與文化</option>
+            <option value="親屬與稱謂">親屬與稱謂</option>
+            <option value="長輩口頭禪">長輩口頭禪</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="exampleInput">族語例句</label>
+          <textarea id="exampleInput" placeholder="輸入族語例句..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="translationInput">例句中文翻譯</label>
+          <input type="text" id="translationInput" placeholder="輸入例句中文翻譯..." />
+        </div>
+
+        <div class="field">
+          <label for="speakerInput">提供者／備註</label>
+          <input type="text" id="speakerInput" placeholder="例如：八桑安長輩／在地用語" />
+        </div>
+
+        <div class="field">
+          <label>語音（現場錄音或上傳音檔）</label>
+          <div class="rec-row">
+            <button type="button" class="soft" id="recordBtn">開始錄音</button>
+            <button type="button" class="soft" id="stopRecordBtn" disabled>停止錄音</button>
+            <input type="file" id="audioFileInput" accept="audio/*" />
+          </div>
+          <div id="formAudioPreview" class="audio-box"></div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" id="closeEntryModalBtn">取消</button>
+          <button type="submit" class="primary">儲存詞彙</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 雲端設定視窗 -->
+  <div class="modal-backdrop" id="cloudModal">
+    <div class="modal">
+      <h2>雲端抓取設定</h2>
+      <div class="help-note">
+        支援 <strong>Google 試算表「發佈到網路」的 CSV 網址</strong> 或 <strong>JSON 網址</strong>。<br />
+        試算表第一列建議欄位：<code>id, word, meaning, category, example, translation, speaker</code>
+      </div>
+      <div class="field">
+        <label for="cloudUrlInput">雲端資料網址（CSV 或 JSON）</label>
+        <input
+          type="url"
+          id="cloudUrlInput"
+          placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv"
+        />
+      </div>
+      <div class="field">
+        <label>
+          <input type="checkbox" id="autoSyncCheckbox" />
+          打開網頁時自動抓取雲端更新
+        </label>
+      </div>
+      <div class="field">
+        <button type="button" class="danger" id="clearAllBtn">清空目前所有本機詞彙</button>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="closeCloudModalBtn">關閉</button>
+        <button type="button" class="soft" id="saveCloudBtn">僅儲存設定</button>
+        <button type="button" class="primary" id="saveAndSyncBtn">儲存並立即抓取</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v1";
+    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v1";
+    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v1";
+    const DB_NAME = "pasongan_dict_audio_db";
+    const STORE_NAME = "audios";
+
+    const CATEGORIES = [
+      "全部",
+      "日常問候",
+      "山海與野菜",
+      "部落與文化",
+      "親屬與稱謂",
+      "長輩口頭禪",
+      "其他"
+    ];
+
+    let entries = [];
+    let activeCategory = "全部";
+    let searchQuery = "";
+    let cloudConfig = { url: "", autoSync: false };
+
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let pendingAudioBlob = null;
+    let pendingAudioObjectUrl = null;
+    let removeExistingAudio = false;
+
+    const searchInput = document.getElementById("searchInput");
+    const clearSearchBtn = document.getElementById("clearSearchBtn");
+    const categoryChips = document.getElementById("categoryChips");
+    const entriesList = document.getElementById("entriesList");
+    const countLabel = document.getElementById("countLabel");
+    const statusLabel = document.getElementById("statusLabel");
+    const fontToggleBtn = document.getElementById("fontToggleBtn");
+
+    const entryModal = document.getElementById("entryModal");
+    const entryModalTitle = document.getElementById("entryModalTitle");
+    const entryForm = document.getElementById("entryForm");
+    const editIdInput = document.getElementById("editId");
+    const wordInput = document.getElementById("wordInput");
+    const meaningInput = document.getElementById("meaningInput");
+    const categoryInput = document.getElementById("categoryInput");
+    const exampleInput = document.getElementById("exampleInput");
+    const translationInput = document.getElementById("translationInput");
+    const speakerInput = document.getElementById("speakerInput");
+    const recordBtn = document.getElementById("recordBtn");
+    const stopRecordBtn = document.getElementById("stopRecordBtn");
+    const audioFileInput = document.getElementById("audioFileInput");
+    const formAudioPreview = document.getElementById("formAudioPreview");
+
+    const cloudModal = document.getElementById("cloudModal");
+    const cloudUrlInput = document.getElementById("cloudUrlInput");
+    const autoSyncCheckbox = document.getElementById("autoSyncCheckbox");
+
+    function setStatus(msg) {
+      statusLabel.textContent = msg || "";
+    }
+
+    function openAudioDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveAudioBlob(id, blob) {
+      if (!blob) return;
+      const db = await openAudioDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(blob, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getAudioBlob(id) {
+      const db = await openAudioDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function deleteAudioBlob(id) {
+      const db = await openAudioDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function clearAllAudioBlobs() {
+      const db = await openAudioDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function loadState() {
+      try {
+        const savedEntries = JSON.parse(localStorage.getItem(STORAGE_ENTRIES_KEY) || "[]");
+        entries = Array.isArray(savedEntries) ? savedEntries : [];
+      } catch {
+        entries = [];
+      }
+
+      try {
+        const savedCloud = JSON.parse(localStorage.getItem(STORAGE_CLOUD_KEY) || "{}");
+        cloudConfig = {
+          url: typeof savedCloud.url === "string" ? savedCloud.url : "",
+          autoSync: Boolean(savedCloud.autoSync)
+        };
+      } catch {
+        cloudConfig = { url: "", autoSync: false };
+      }
+
+      const isLarge = localStorage.getItem(STORAGE_FONT_KEY) === "1";
+      document.body.classList.toggle("font-large", isLarge);
+    }
+
+    function saveEntries() {
+      localStorage.setItem(STORAGE_ENTRIES_KEY, JSON.stringify(entries));
+    }
+
+    function saveCloudConfig() {
+      localStorage.setItem(STORAGE_CLOUD_KEY, JSON.stringify(cloudConfig));
+    }
+
+    function renderChips() {
+      categoryChips.innerHTML = "";
+      CATEGORIES.forEach((cat) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip" + (activeCategory === cat ? " active" : "");
+        btn.textContent = cat;
+        btn.addEventListener("click", () => {
+          activeCategory = cat;
+          renderChips();
+          renderEntries();
+        });
+        categoryChips.appendChild(btn);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function renderEntries() {
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = entries.filter((item) => {
+        const matchCat = activeCategory === "全部" || item.category === activeCategory;
+        if (!matchCat) return false;
+        if (!q) return true;
+        const hay = [
+          item.word,
+          item.meaning,
+          item.category,
+          item.example,
+          item.translation,
+          item.speaker
+        ]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      });
+
+      countLabel.textContent = `顯示 ${filtered.length} / 共 ${entries.length} 筆詞彙`;
+
+      if (filtered.length === 0) {
+        entriesList.innerHTML = `
+          <div class="empty">
+            <h2>${entries.length === 0 ? "目前字典還是空的" : "找不到符合的詞彙"}</h2>
+            <p>${
+              entries.length === 0
+                ? "點選右上角「+ 新增詞彙」開始建立，或到「雲端設定」抓取 Google 試算表。"
+                : "試試其他關鍵字或切換分類。"
+            }</p>
+          </div>
+        `;
+        return;
+      }
+
+      entriesList.innerHTML = "";
+      for (const item of filtered) {
+        const card = document.createElement("article");
+        card.className = "entry";
+        card.innerHTML = `
+          <div class="entry-head">
+            <h2 class="word">${escapeHtml(item.word)}</h2>
+            <span class="tag">${escapeHtml(item.category || "其他")}</span>
+          </div>
+          <div class="meaning">${escapeHtml(item.meaning)}</div>
+          ${
+            item.example || item.translation
+              ? `<div class="example-box">
+                  ${item.example ? `<p class="example-text">${escapeHtml(item.example)}</p>` : ""}
+                  ${item.translation ? `<p class="example-trans">${escapeHtml(item.translation)}</p>` : ""}
+                </div>`
+              : ""
+          }
+          <div class="audio-slot" data-id="${escapeHtml(item.id)}"></div>
+          <div class="entry-foot">
+            <span>${escapeHtml(item.speaker || "")}</span>
+            <div class="entry-btns">
+              <button type="button" class="soft edit-btn" data-id="${escapeHtml(item.id)}">編輯</button>
+              <button type="button" class="danger del-btn" data-id="${escapeHtml(item.id)}">刪除</button>
+            </div>
+          </div>
+        `;
+
+        const audioSlot = card.querySelector(".audio-slot");
+        if (item.hasAudio) {
+          try {
+            const blob = await getAudioBlob(item.id);
+            if (blob) {
+              const url = URL.createObjectURL(blob);
+              const box = document.createElement("div");
+              box.className = "audio-box";
+              const audioEl = document.createElement("audio");
+              audioEl.controls = true;
+              audioEl.src = url;
+              box.appendChild(audioEl);
+              audioSlot.appendChild(box);
+            }
+          } catch {}
+        }
+
+        card.querySelector(".edit-btn").addEventListener("click", () => openEditModal(item.id));
+        card.querySelector(".del-btn").addEventListener("click", () => deleteEntry(item.id));
+
+        entriesList.appendChild(card);
+      }
+    }
+
+    function setPendingAudio(blob) {
+      if (pendingAudioObjectUrl) {
+        URL.revokeObjectURL(pendingAudioObjectUrl);
+        pendingAudioObjectUrl = null;
+      }
+      pendingAudioBlob = blob || null;
+      formAudioPreview.innerHTML = "";
+      if (pendingAudioBlob) {
+        pendingAudioObjectUrl = URL.createObjectURL(pendingAudioBlob);
+        const audioEl = document.createElement("audio");
+        audioEl.controls = true;
+        audioEl.src = pendingAudioObjectUrl;
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "danger";
+        rmBtn.style.marginTop = "6px";
+        rmBtn.textContent = "移除這段語音";
+        rmBtn.addEventListener("click", () => {
+          pendingAudioBlob = null;
+          removeExistingAudio = true;
+          audioFileInput.value = "";
+          formAudioPreview.innerHTML = "";
+        });
+        formAudioPreview.appendChild(audioEl);
+        formAudioPreview.appendChild(rmBtn);
+      }
+    }
+
+    async function openAddModal() {
+      entryModalTitle.textContent = "新增詞彙";
+      editIdInput.value = "";
+      entryForm.reset();
+      removeExistingAudio = false;
+      setPendingAudio(null);
+      entryModal.classList.add("open");
+      wordInput.focus();
+    }
+
+    async function openEditModal(id) {
+      const target = entries.find((e) => e.id === id);
+      if (!target) return;
+      entryModalTitle.textContent = "編輯詞彙";
+      editIdInput.value = target.id;
+      wordInput.value = target.word || "";
+      meaningInput.value = target.meaning || "";
+      categoryInput.value = target.category || "日常問候";
+      exampleInput.value = target.example || "";
+      translationInput.value = target.translation || "";
+      speakerInput.value = target.speaker || "";
+      removeExistingAudio = false;
+      formAudioPreview.innerHTML = "";
+
+      if (target.hasAudio) {
+        const blob = await getAudioBlob(target.id);
+        if (blob) {
+          setPendingAudio(blob);
+          removeExistingAudio = false;
+        }
+      } else {
+        setPendingAudio(null);
+      }
+
+      entryModal.classList.add("open");
+    }
+
+    function closeEntryModal() {
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+      }
+      entryModal.classList.remove("open");
+    }
+
+    async function deleteEntry(id) {
+      const target = entries.find((e) => e.id === id);
+      if (!target) return;
+      if (!confirm(`確定要刪除「${target.word}」嗎？`)) return;
+      entries = entries.filter((e) => e.id !== id);
+      saveEntries();
+      try {
+        await deleteAudioBlob(id);
+      } catch {}
+      renderEntries();
+      setStatus("已刪除詞彙");
+    }
+
+    recordBtn.addEventListener("click", async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          removeExistingAudio = false;
+          setPendingAudio(blob);
+          recordBtn.disabled = false;
+          stopRecordBtn.disabled = true;
+        };
+        mediaRecorder.start();
+        recordBtn.disabled = true;
+        stopRecordBtn.disabled = false;
+        setStatus("錄音中...");
+      } catch {
+        alert("無法啟動麥克風，請確認瀏覽器麥克風權限，或改用上傳音檔。");
+      }
+    });
+
+    stopRecordBtn.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        setStatus("錄音完成");
+      }
+    });
+
+    audioFileInput.addEventListener("change", () => {
+      const file = audioFileInput.files && audioFileInput.files[0];
+      if (file) {
+        removeExistingAudio = false;
+        setPendingAudio(file);
+      }
+    });
+
+    entryForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const word = wordInput.value.trim();
+      const meaning = meaningInput.value.trim();
+      if (!word || !meaning) return;
+
+      const existingId = editIdInput.value;
+      const id = existingId || "w_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      const prev = existingId ? entries.find((x) => x.id === existingId) : null;
+
+      let hasAudio = prev ? Boolean(prev.hasAudio) : false;
+
+      if (pendingAudioBlob) {
+        await saveAudioBlob(id, pendingAudioBlob);
+        hasAudio = true;
+      } else if (removeExistingAudio) {
+        await deleteAudioBlob(id);
+        hasAudio = false;
+      }
+
+      const record = {
+        id,
+        word,
+        meaning,
+        category: categoryInput.value || "其他",
+        example: exampleInput.value.trim(),
+        translation: translationInput.value.trim(),
+        speaker: speakerInput.value.trim(),
+        hasAudio
+      };
+
+      if (existingId) {
+        entries = entries.map((item) => (item.id === existingId ? record : item));
+      } else {
+        entries.unshift(record);
+      }
+
+      saveEntries();
+      closeEntryModal();
+      renderEntries();
+      setStatus("已儲存詞彙");
+    });
+
+    function parseCsv(text) {
+      const rows = [];
+      let row = [];
+      let cur = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(cur);
+            cur = "";
+          } else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && next === "\n") i++;
+            row.push(cur);
+            if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+            row = [];
+            cur = "";
+          } else {
+            cur += ch;
+          }
+        }
+      }
+      if (cur.length > 0 || row.length > 0) {
+        row.push(cur);
+        if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+      }
+
+      if (rows.length < 2) return [];
+      const headers = rows[0].map((h) => h.trim().toLowerCase());
+      return rows.slice(1).map((r, idx) => {
+        const obj = {};
+        headers.forEach((h, i) => {
+          obj[h] = (r[i] || "").trim();
+        });
+        return {
+          id: obj.id || `cloud_${idx + 1}`,
+          word: obj.word || obj.amis || "",
+          meaning: obj.meaning || obj.chinese || "",
+          category: obj.category || "日常問候",
+          example: obj.example || "",
+          translation: obj.translation || "",
+          speaker: obj.speaker || "",
+          hasAudio: false
+        };
+      }).filter((item) => item.word || item.meaning);
+    }
+
+    function mergeCloudEntries(incoming) {
+      const map = new Map();
+      entries.forEach((item) => map.set(item.id, item));
+      incoming.forEach((item) => {
+        const prev = map.get(item.id);
+        map.set(item.id, {
+          ...item,
+          hasAudio: prev ? Boolean(prev.hasAudio) : false
+        });
+      });
+      entries = Array.from(map.values());
+      saveEntries();
+    }
+
+    async function syncFromCloud(silent = false) {
+      const url = (cloudConfig.url || "").trim();
+      if (!url) {
+        if (!silent) alert("請先在「雲端設定」填入網址。");
+        return;
+      }
+
+      setStatus("抓取雲端中...");
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        let parsed = [];
+
+        const trimmed = text.trim();
+        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+          const json = JSON.parse(trimmed);
+          const list = Array.isArray(json) ? json : (json.data || json.entries || []);
+          parsed = list.map((item, idx) => ({
+            id: String(item.id || `cloud_${idx + 1}`),
+            word: String(item.word || item.amis || "").trim(),
+            meaning: String(item.meaning || item.chinese || "").trim(),
+            category: String(item.category || "日常問候").trim(),
+            example: String(item.example || "").trim(),
+            translation: String(item.translation || "").trim(),
+            speaker: String(item.speaker || "").trim(),
+            hasAudio: false
+          })).filter((x) => x.word || x.meaning);
+        } else {
+          parsed = parseCsv(trimmed);
+        }
+
+        mergeCloudEntries(parsed);
+        await renderEntries();
+        setStatus(`已同步 ${parsed.length} 筆雲端資料`);
+      } catch (err) {
+        setStatus("雲端抓取失敗，已保留本機資料");
+        if (!silent) {
+          alert("無法抓取雲端資料，請確認網址是否已公開發佈（CSV 或 JSON）。");
+        }
+      }
+    }
+
+    searchInput.addEventListener("input", () => {
+      searchQuery = searchInput.value;
+      renderEntries();
+    });
+
+    clearSearchBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      searchQuery = "";
+      renderEntries();
+      searchInput.focus();
+    });
+
+    fontToggleBtn.addEventListener("click", () => {
+      const nextLarge = !document.body.classList.contains("font-large");
+      document.body.classList.toggle("font-large", nextLarge);
+      localStorage.setItem(STORAGE_FONT_KEY, nextLarge ? "1" : "0");
+    });
+
+    document.getElementById("openAddBtn").addEventListener("click", openAddModal);
+    document.getElementById("closeEntryModalBtn").addEventListener("click", closeEntryModal);
+    entryModal.addEventListener("click", (e) => {
+      if (e.target === entryModal) closeEntryModal();
+    });
+
+    document.getElementById("cloudModalBtn").addEventListener("click", () => {
+      cloudUrlInput.value = cloudConfig.url || "";
+      autoSyncCheckbox.checked = Boolean(cloudConfig.autoSync);
+      cloudModal.classList.add("open");
+    });
+
+    document.getElementById("closeCloudModalBtn").addEventListener("click", () => {
+      cloudModal.classList.remove("open");
+    });
+
+    cloudModal.addEventListener("click", (e) => {
+      if (e.target === cloudModal) cloudModal.classList.remove("open");
+    });
+
+    document.getElementById("saveCloudBtn").addEventListener("click", () => {
+      cloudConfig = {
+        url: cloudUrlInput.value.trim(),
+        autoSync: autoSyncCheckbox.checked
+      };
+      saveCloudConfig();
+      cloudModal.classList.remove("open");
+      setStatus("已儲存雲端設定");
+    });
+
+    document.getElementById("saveAndSyncBtn").addEventListener("click", async () => {
+      cloudConfig = {
+        url: cloudUrlInput.value.trim(),
+        autoSync: autoSyncCheckbox.checked
+      };
+      saveCloudConfig();
+      cloudModal.classList.remove("open");
+      await syncFromCloud(false);
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", () => {
+      syncFromCloud(false);
+    });
+
+    document.getElementById("clearAllBtn").addEventListener("click", async () => {
+      if (!confirm("確定要清空目前所有本機詞彙與語音嗎？")) return;
+      entries = [];
+      saveEntries();
+      try {
+        await clearAllAudioBlobs();
+      } catch {}
+      cloudModal.classList.remove("open");

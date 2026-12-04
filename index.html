@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>八桑安部落(Pasongan)族語活字典</title>
+  <title>八桑安族語活字典</title>
   <style>
     :root {
       --bg: #FAF7F2;
@@ -262,10 +262,8 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: 8px;
-      font-size: calc(0.84rem * var(--font-scale));
-      color: var(--ink-muted);
     }
 
     .entry-btns {
@@ -305,7 +303,7 @@
 
     .modal {
       width: 100%;
-      max-width: 540px;
+      max-width: 520px;
       max-height: 90vh;
       overflow-y: auto;
       background: var(--surface);
@@ -342,7 +340,7 @@
     }
 
     .field textarea {
-      min-height: 68px;
+      min-height: 64px;
       resize: vertical;
     }
 
@@ -377,7 +375,7 @@
     <header class="top">
       <div class="brand">
         <h1>八桑安族語活字典</h1>
-        <p>Pasongan 在地詞彙查詢、例句與語音紀錄</p>
+        <p>Pasongan 在地詞彙查詢、例句與錄音</p>
       </div>
       <div class="top-actions">
         <button type="button" class="soft" id="fontToggleBtn">Aa+</button>
@@ -393,7 +391,7 @@
           type="search"
           id="searchInput"
           class="search-input"
-          placeholder="搜尋族語、中文意思或例句..."
+          placeholder="搜尋族語、中文名稱或例句翻譯..."
           autocomplete="off"
         />
         <button type="button" class="soft" id="clearSearchBtn">清除</button>
@@ -419,13 +417,13 @@
         <input type="hidden" id="editId" />
 
         <div class="field">
-          <label for="wordInput">族語詞彙 *</label>
-          <input type="text" id="wordInput" required placeholder="例如：nga'ay ho" />
+          <label for="wordInput">族語 *</label>
+          <input type="text" id="wordInput" required placeholder="輸入族語詞彙..." />
         </div>
 
         <div class="field">
-          <label for="meaningInput">中文意思 *</label>
-          <input type="text" id="meaningInput" required placeholder="例如：你好／平安" />
+          <label for="meaningInput">中文名稱 *</label>
+          <input type="text" id="meaningInput" required placeholder="輸入中文名稱..." />
         </div>
 
         <div class="field">
@@ -442,21 +440,16 @@
 
         <div class="field">
           <label for="exampleInput">族語例句</label>
-          <textarea id="exampleInput" placeholder="輸入族語例句..."></textarea>
+          <textarea id="exampleInput" placeholder="輸入族語例句（選填）..."></textarea>
         </div>
 
         <div class="field">
-          <label for="translationInput">例句中文翻譯</label>
-          <input type="text" id="translationInput" placeholder="輸入例句中文翻譯..." />
+          <label for="translationInput">族語例句中文翻譯</label>
+          <input type="text" id="translationInput" placeholder="輸入例句的中文翻譯..." />
         </div>
 
         <div class="field">
-          <label for="speakerInput">提供者／備註</label>
-          <input type="text" id="speakerInput" placeholder="例如：八桑安長輩／在地用語" />
-        </div>
-
-        <div class="field">
-          <label>語音（現場錄音或上傳音檔）</label>
+          <label>錄音檔案（現場錄音或上傳音檔）</label>
           <div class="rec-row">
             <button type="button" class="soft" id="recordBtn">開始錄音</button>
             <button type="button" class="soft" id="stopRecordBtn" disabled>停止錄音</button>
@@ -479,7 +472,7 @@
       <h2>雲端抓取設定</h2>
       <div class="help-note">
         支援 <strong>Google 試算表「發佈到網路」的 CSV 網址</strong> 或 <strong>JSON 網址</strong>。<br />
-        試算表第一列建議欄位：<code>id, word, meaning, category, example, translation, speaker</code>
+        試算表第一列欄位：<code>id, word, meaning, category, example, translation</code>
       </div>
       <div class="field">
         <label for="cloudUrlInput">雲端資料網址（CSV 或 JSON）</label>
@@ -507,10 +500,10 @@
   </div>
 
   <script>
-    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v1";
-    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v1";
-    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v1";
-    const DB_NAME = "pasongan_dict_audio_db";
+    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v2";
+    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v2";
+    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v2";
+    const DB_NAME = "pasongan_dict_audio_db_v2";
     const STORE_NAME = "audios";
 
     const CATEGORIES = [
@@ -551,7 +544,6 @@
     const categoryInput = document.getElementById("categoryInput");
     const exampleInput = document.getElementById("exampleInput");
     const translationInput = document.getElementById("translationInput");
-    const speakerInput = document.getElementById("speakerInput");
     const recordBtn = document.getElementById("recordBtn");
     const stopRecordBtn = document.getElementById("stopRecordBtn");
     const audioFileInput = document.getElementById("audioFileInput");
@@ -685,8 +677,7 @@
           item.meaning,
           item.category,
           item.example,
-          item.translation,
-          item.speaker
+          item.translation
         ]
           .join(" ")
           .toLowerCase();
@@ -711,6 +702,7 @@
 
       entriesList.innerHTML = "";
       for (const item of filtered) {
+        const hasExample = Boolean(item.example || item.translation);
         const card = document.createElement("article");
         card.className = "entry";
         card.innerHTML = `
@@ -720,16 +712,15 @@
           </div>
           <div class="meaning">${escapeHtml(item.meaning)}</div>
           ${
-            item.example || item.translation
+            hasExample
               ? `<div class="example-box">
                   ${item.example ? `<p class="example-text">${escapeHtml(item.example)}</p>` : ""}
-                  ${item.translation ? `<p class="example-trans">${escapeHtml(item.translation)}</p>` : ""}
+                  ${item.translation ? `<p class="example-trans">中文翻譯：${escapeHtml(item.translation)}</p>` : ""}
                 </div>`
               : ""
           }
           <div class="audio-slot" data-id="${escapeHtml(item.id)}"></div>
           <div class="entry-foot">
-            <span>${escapeHtml(item.speaker || "")}</span>
             <div class="entry-btns">
               <button type="button" class="soft edit-btn" data-id="${escapeHtml(item.id)}">編輯</button>
               <button type="button" class="danger del-btn" data-id="${escapeHtml(item.id)}">刪除</button>
@@ -777,7 +768,7 @@
         rmBtn.type = "button";
         rmBtn.className = "danger";
         rmBtn.style.marginTop = "6px";
-        rmBtn.textContent = "移除這段語音";
+        rmBtn.textContent = "移除錄音檔案";
         rmBtn.addEventListener("click", () => {
           pendingAudioBlob = null;
           removeExistingAudio = true;
@@ -809,7 +800,6 @@
       categoryInput.value = target.category || "日常問候";
       exampleInput.value = target.example || "";
       translationInput.value = target.translation || "";
-      speakerInput.value = target.speaker || "";
       removeExistingAudio = false;
       formAudioPreview.innerHTML = "";
 
@@ -867,7 +857,7 @@
         stopRecordBtn.disabled = false;
         setStatus("錄音中...");
       } catch {
-        alert("無法啟動麥克風，請確認瀏覽器麥克風權限，或改用上傳音檔。");
+        alert("無法啟動麥克風，請確認瀏覽器麥克風權限，或改用上傳錄音檔案。");
       }
     });
 
@@ -913,7 +903,6 @@
         category: categoryInput.value || "其他",
         example: exampleInput.value.trim(),
         translation: translationInput.value.trim(),
-        speaker: speakerInput.value.trim(),
         hasAudio
       };
 
@@ -984,7 +973,6 @@
           category: obj.category || "日常問候",
           example: obj.example || "",
           translation: obj.translation || "",
-          speaker: obj.speaker || "",
           hasAudio: false
         };
       }).filter((item) => item.word || item.meaning);
@@ -1029,7 +1017,6 @@
             category: String(item.category || "日常問候").trim(),
             example: String(item.example || "").trim(),
             translation: String(item.translation || "").trim(),
-            speaker: String(item.speaker || "").trim(),
             hasAudio: false
           })).filter((x) => x.word || x.meaning);
         } else {
@@ -1110,10 +1097,25 @@
     });
 
     document.getElementById("clearAllBtn").addEventListener("click", async () => {
-      if (!confirm("確定要清空目前所有本機詞彙與語音嗎？")) return;
+      if (!confirm("確定要清空目前所有本機詞彙與錄音檔案嗎？")) return;
       entries = [];
       saveEntries();
       try {
         await clearAllAudioBlobs();
       } catch {}
       cloudModal.classList.remove("open");
+      await renderEntries();
+      setStatus("已清空本機詞彙");
+    });
+
+    (async function init() {
+      loadState();
+      renderChips();
+      await renderEntries();
+      if (cloudConfig.autoSync && cloudConfig.url) {
+        await syncFromCloud(true);
+      }
+    })();
+  </script>
+</body>
+</html>

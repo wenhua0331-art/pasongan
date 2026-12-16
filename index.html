@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>八桑安族語活字典</title>
+  <title>八桑安的話 | O sowal no Pasongan</title>
   <style>
     :root {
       --bg: #FAF7F2;
@@ -35,7 +35,6 @@
       line-height: 1.6;
     }
 
-    /* 遊客模式下隱藏所有管理員與雲端操作 */
     body:not(.admin-mode) .admin-only {
       display: none !important;
     }
@@ -66,7 +65,8 @@
     .brand p {
       margin: 2px 0 0;
       color: var(--ink-muted);
-      font-size: calc(0.88rem * var(--font-scale));
+      font-size: calc(0.92rem * var(--font-scale));
+      font-weight: 500;
     }
 
     .top-actions {
@@ -409,8 +409,8 @@
   <div class="wrap">
     <header class="top">
       <div class="brand">
-        <h1>八桑安族語活字典</h1>
-        <p>Pasongan 在地詞彙查詢、例句與錄音</p>
+        <h1>八桑安的話</h1>
+        <p>O sowal no Pasongan</p>
       </div>
       <div class="top-actions">
         <button type="button" class="soft" id="fontToggleBtn">Aa+</button>
@@ -426,7 +426,7 @@
           type="search"
           id="searchInput"
           class="search-input"
-          placeholder="輸入族語、中文名稱、例句或備註查詢..."
+          placeholder="輸入族語名稱、中文名稱或族語例句查詢..."
           autocomplete="off"
         />
         <button type="button" class="soft" id="clearSearchBtn">清除</button>
@@ -527,7 +527,12 @@
         </div>
 
         <div class="field">
-          <label>錄音檔案（現場錄音或上傳音檔）</label>
+          <label for="audioUrlInput">雲端音檔路徑或網址（選填）</label>
+          <input type="text" id="audioUrlInput" placeholder="例如：audio/w1.m4a" />
+        </div>
+
+        <div class="field">
+          <label>本機錄音檔案（現場錄音或上傳音檔）</label>
           <div class="rec-row">
             <button type="button" class="soft" id="recordBtn">開始錄音</button>
             <button type="button" class="soft" id="stopRecordBtn" disabled>停止錄音</button>
@@ -550,7 +555,7 @@
       <h2>雲端抓取設定</h2>
       <div class="help-note">
         已預設連結八桑安族語 Google 試算表。若需更換網址，支援 <strong>CSV</strong> 或 <strong>JSON</strong> 格式。<br />
-        試算表第一列欄位：<code>id, word, meaning, category, example, translation, note</code>
+        試算表第一列欄位：<code>id, word, meaning, category, example, translation, note, audio</code>
       </div>
       <div class="field">
         <label for="cloudUrlInput">雲端資料網址（CSV 或 JSON）</label>
@@ -589,13 +594,13 @@
     const DEFAULT_CLOUD_URL =
       "https://docs.google.com/spreadsheets/d/e/2PACX-1vQJlDQnKL9tMy4OxUWawZftLnJe7K2vNACy1hMwZsXahortg2w5e0xIdXPbSZURZwLTjdKpJDmab2ds/pub?output=csv";
 
-    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v6";
-    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v6";
-    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v6";
-    const STORAGE_ADMIN_KEY = "pasongan_dict_is_admin_v6";
-    const STORAGE_PASS_KEY = "pasongan_dict_admin_pass_v6";
+    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v7";
+    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v7";
+    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v7";
+    const STORAGE_ADMIN_KEY = "pasongan_dict_is_admin_v7";
+    const STORAGE_PASS_KEY = "pasongan_dict_admin_pass_v7";
     const DEFAULT_PASS = "831";
-    const DB_NAME = "pasongan_dict_audio_db_v6";
+    const DB_NAME = "pasongan_dict_audio_db_v7";
     const STORE_NAME = "audios";
 
     const CATEGORIES = [
@@ -649,6 +654,7 @@
     const exampleInput = document.getElementById("exampleInput");
     const translationInput = document.getElementById("translationInput");
     const noteInput = document.getElementById("noteInput");
+    const audioUrlInput = document.getElementById("audioUrlInput");
     const recordBtn = document.getElementById("recordBtn");
     const stopRecordBtn = document.getElementById("stopRecordBtn");
     const audioFileInput = document.getElementById("audioFileInput");
@@ -664,6 +670,16 @@
       if (!u) return "";
       if (u.endsWith("/pubhtml")) {
         return u.replace(/\/pubhtml$/, "/pub?output=csv");
+      }
+      return u;
+    }
+
+    function normalizeAudioUrl(raw) {
+      const u = String(raw || "").trim();
+      if (!u) return "";
+      const driveMatch = u.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+      if (driveMatch && driveMatch[1]) {
+        return `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
       }
       return u;
     }
@@ -812,10 +828,7 @@
         const hay = [
           item.word,
           item.meaning,
-          item.category,
-          item.example,
-          item.translation,
-          item.note
+          item.example
         ]
           .join(" ")
           .toLowerCase();
@@ -868,20 +881,26 @@
         `;
 
         const audioSlot = card.querySelector(".audio-slot");
+        let audioSrc = "";
         if (item.hasAudio) {
           try {
             const blob = await getAudioBlob(item.id);
-            if (blob) {
-              const url = URL.createObjectURL(blob);
-              const box = document.createElement("div");
-              box.className = "audio-box";
-              const audioEl = document.createElement("audio");
-              audioEl.controls = true;
-              audioEl.src = url;
-              box.appendChild(audioEl);
-              audioSlot.appendChild(box);
-            }
+            if (blob) audioSrc = URL.createObjectURL(blob);
           } catch {}
+        }
+        if (!audioSrc && item.audioUrl) {
+          audioSrc = normalizeAudioUrl(item.audioUrl);
+        }
+
+        if (audioSrc) {
+          const box = document.createElement("div");
+          box.className = "audio-box";
+          const audioEl = document.createElement("audio");
+          audioEl.controls = true;
+          audioEl.preload = "none";
+          audioEl.src = audioSrc;
+          box.appendChild(audioEl);
+          audioSlot.appendChild(box);
         }
 
         const editBtn = card.querySelector(".edit-btn");
@@ -909,7 +928,7 @@
         rmBtn.type = "button";
         rmBtn.className = "danger";
         rmBtn.style.marginTop = "6px";
-        rmBtn.textContent = "移除錄音檔案";
+        rmBtn.textContent = "移除本機錄音";
         rmBtn.addEventListener("click", () => {
           pendingAudioBlob = null;
           removeExistingAudio = true;
@@ -945,6 +964,7 @@
       exampleInput.value = target.example || "";
       translationInput.value = target.translation || "";
       noteInput.value = target.note || "";
+      audioUrlInput.value = target.audioUrl || "";
       removeExistingAudio = false;
       formAudioPreview.innerHTML = "";
 
@@ -1051,6 +1071,7 @@
         example: exampleInput.value.trim(),
         translation: translationInput.value.trim(),
         note: noteInput.value.trim(),
+        audioUrl: audioUrlInput.value.trim(),
         hasAudio
       };
 
@@ -1123,6 +1144,7 @@
           example: obj.example || "",
           translation: obj.translation || "",
           note: obj.note || obj.remark || "",
+          audioUrl: obj.audio || obj.audiourl || obj.sound || "",
           hasAudio: false
         };
       }).filter((item) => item.word || item.meaning);
@@ -1135,6 +1157,7 @@
         const prev = map.get(item.id);
         map.set(item.id, {
           ...item,
+          audioUrl: item.audioUrl || (prev ? prev.audioUrl || "" : ""),
           hasAudio: prev ? Boolean(prev.hasAudio) : false
         });
       });
@@ -1170,6 +1193,7 @@
               example: String(item.example || "").trim(),
               translation: String(item.translation || "").trim(),
               note: String(item.note || item.remark || "").trim(),
+              audioUrl: String(item.audio || item.audioUrl || "").trim(),
               hasAudio: false
             };
           }).filter((x) => x.word || x.meaning);

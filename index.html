@@ -35,10 +35,15 @@
       line-height: 1.6;
     }
 
+    /* 遊客模式下隱藏所有管理員與雲端操作 */
+    body:not(.admin-mode) .admin-only {
+      display: none !important;
+    }
+
     .wrap {
       max-width: 780px;
       margin: 0 auto;
-      padding: 20px 16px 72px;
+      padding: 20px 16px 80px;
     }
 
     header.top {
@@ -68,6 +73,7 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+      align-items: center;
     }
 
     button, select, input, textarea {
@@ -255,7 +261,7 @@
       height: 38px;
     }
 
-    .entry-foot {
+    .entry-foot.admin-only {
       margin-top: 12px;
       padding-top: 10px;
       border-top: 1px dashed var(--line);
@@ -284,6 +290,26 @@
       margin: 0 0 8px;
       color: var(--ink);
       font-size: calc(1.15rem * var(--font-scale));
+    }
+
+    footer.role-footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: calc(0.84rem * var(--font-scale));
+      color: var(--ink-muted);
+    }
+
+    .role-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      font-weight: 600;
     }
 
     .modal-backdrop {
@@ -379,9 +405,9 @@
       </div>
       <div class="top-actions">
         <button type="button" class="soft" id="fontToggleBtn">Aa+</button>
-        <button type="button" class="soft" id="syncBtn">抓取雲端</button>
-        <button type="button" class="soft" id="cloudModalBtn">雲端設定</button>
-        <button type="button" class="primary" id="openAddBtn">+ 新增詞彙</button>
+        <button type="button" class="soft admin-only" id="syncBtn">抓取雲端</button>
+        <button type="button" class="soft admin-only" id="cloudModalBtn">雲端設定</button>
+        <button type="button" class="primary admin-only" id="openAddBtn">+ 新增詞彙</button>
       </div>
     </header>
 
@@ -403,13 +429,47 @@
 
     <div class="meta-bar">
       <span id="countLabel">共 0 筆詞彙</span>
-      <span id="statusLabel" class="status-msg"></span>
+      <span id="statusLabel" class="status-msg admin-only"></span>
     </div>
 
     <main id="entriesList" class="entries"></main>
+
+    <footer class="role-footer">
+      <div>
+        <span class="role-badge" id="roleBadge">目前：遊客模式</span>
+      </div>
+      <div>
+        <button type="button" class="soft" id="roleToggleBtn">切換為管理員</button>
+      </div>
+    </footer>
   </div>
 
-  <!-- 新增 / 編輯詞彙視窗 -->
+  <!-- 管理員登入視窗 -->
+  <div class="modal-backdrop" id="adminLoginModal">
+    <div class="modal">
+      <h2>管理員登入</h2>
+      <div class="help-note">
+        切換到管理員模式後，才會顯示雲端抓取、雲端設定以及新增、編輯、刪除詞彙功能。
+      </div>
+      <form id="adminLoginForm">
+        <div class="field">
+          <label for="adminPassInput">管理員密碼</label>
+          <input
+            type="password"
+            id="adminPassInput"
+            placeholder="請輸入管理員密碼..."
+            autocomplete="current-password"
+          />
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="closeLoginModalBtn">取消</button>
+          <button type="submit" class="primary">進入管理員模式</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新增 / 編輯詞彙視窗（僅管理員） -->
   <div class="modal-backdrop" id="entryModal">
     <div class="modal">
       <h2 id="entryModalTitle">新增詞彙</h2>
@@ -466,7 +526,7 @@
     </div>
   </div>
 
-  <!-- 雲端設定視窗 -->
+  <!-- 雲端設定視窗（僅管理員） -->
   <div class="modal-backdrop" id="cloudModal">
     <div class="modal">
       <h2>雲端抓取設定</h2>
@@ -489,6 +549,14 @@
         </label>
       </div>
       <div class="field">
+        <label for="newAdminPassInput">修改管理員密碼（選填，預設為 831）</label>
+        <input
+          type="text"
+          id="newAdminPassInput"
+          placeholder="留空則維持目前密碼"
+        />
+      </div>
+      <div class="field">
         <button type="button" class="danger" id="clearAllBtn">清空目前所有本機詞彙</button>
       </div>
       <div class="modal-foot">
@@ -500,10 +568,13 @@
   </div>
 
   <script>
-    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v2";
-    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v2";
-    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v2";
-    const DB_NAME = "pasongan_dict_audio_db_v2";
+    const STORAGE_ENTRIES_KEY = "pasongan_dict_entries_v3";
+    const STORAGE_CLOUD_KEY = "pasongan_dict_cloud_v3";
+    const STORAGE_FONT_KEY = "pasongan_dict_font_large_v3";
+    const STORAGE_ADMIN_KEY = "pasongan_dict_is_admin_v3";
+    const STORAGE_PASS_KEY = "pasongan_dict_admin_pass_v3";
+    const DEFAULT_PASS = "831";
+    const DB_NAME = "pasongan_dict_audio_db_v3";
     const STORE_NAME = "audios";
 
     const CATEGORIES = [
@@ -520,6 +591,8 @@
     let activeCategory = "全部";
     let searchQuery = "";
     let cloudConfig = { url: "", autoSync: false };
+    let isAdmin = false;
+    let adminPass = DEFAULT_PASS;
 
     let mediaRecorder = null;
     let recordedChunks = [];
@@ -534,6 +607,12 @@
     const countLabel = document.getElementById("countLabel");
     const statusLabel = document.getElementById("statusLabel");
     const fontToggleBtn = document.getElementById("fontToggleBtn");
+    const roleBadge = document.getElementById("roleBadge");
+    const roleToggleBtn = document.getElementById("roleToggleBtn");
+
+    const adminLoginModal = document.getElementById("adminLoginModal");
+    const adminLoginForm = document.getElementById("adminLoginForm");
+    const adminPassInput = document.getElementById("adminPassInput");
 
     const entryModal = document.getElementById("entryModal");
     const entryModalTitle = document.getElementById("entryModalTitle");
@@ -552,9 +631,23 @@
     const cloudModal = document.getElementById("cloudModal");
     const cloudUrlInput = document.getElementById("cloudUrlInput");
     const autoSyncCheckbox = document.getElementById("autoSyncCheckbox");
+    const newAdminPassInput = document.getElementById("newAdminPassInput");
 
     function setStatus(msg) {
       statusLabel.textContent = msg || "";
+    }
+
+    function applyRoleUI() {
+      document.body.classList.toggle("admin-mode", isAdmin);
+      if (isAdmin) {
+        roleBadge.textContent = "目前：管理員模式";
+        roleToggleBtn.textContent = "切回遊客模式";
+      } else {
+        roleBadge.textContent = "目前：遊客模式";
+        roleToggleBtn.textContent = "切換為管理員";
+        entryModal.classList.remove("open");
+        cloudModal.classList.remove("open");
+      }
     }
 
     function openAudioDb() {
@@ -632,6 +725,10 @@
 
       const isLarge = localStorage.getItem(STORAGE_FONT_KEY) === "1";
       document.body.classList.toggle("font-large", isLarge);
+
+      isAdmin = localStorage.getItem(STORAGE_ADMIN_KEY) === "1";
+      adminPass = localStorage.getItem(STORAGE_PASS_KEY) || DEFAULT_PASS;
+      applyRoleUI();
     }
 
     function saveEntries() {
@@ -692,7 +789,9 @@
             <h2>${entries.length === 0 ? "目前字典還是空的" : "找不到符合的詞彙"}</h2>
             <p>${
               entries.length === 0
-                ? "點選右上角「+ 新增詞彙」開始建立，或到「雲端設定」抓取 Google 試算表。"
+                ? (isAdmin
+                    ? "點選右上角「+ 新增詞彙」開始建立，或到「雲端設定」抓取 Google 試算表。"
+                    : "目前尚未收錄詞彙，請切換為管理員模式新增或同步資料。")
                 : "試試其他關鍵字或切換分類。"
             }</p>
           </div>
@@ -720,7 +819,7 @@
               : ""
           }
           <div class="audio-slot" data-id="${escapeHtml(item.id)}"></div>
-          <div class="entry-foot">
+          <div class="entry-foot admin-only">
             <div class="entry-btns">
               <button type="button" class="soft edit-btn" data-id="${escapeHtml(item.id)}">編輯</button>
               <button type="button" class="danger del-btn" data-id="${escapeHtml(item.id)}">刪除</button>
@@ -745,8 +844,10 @@
           } catch {}
         }
 
-        card.querySelector(".edit-btn").addEventListener("click", () => openEditModal(item.id));
-        card.querySelector(".del-btn").addEventListener("click", () => deleteEntry(item.id));
+        const editBtn = card.querySelector(".edit-btn");
+        const delBtn = card.querySelector(".del-btn");
+        if (editBtn) editBtn.addEventListener("click", () => openEditModal(item.id));
+        if (delBtn) delBtn.addEventListener("click", () => deleteEntry(item.id));
 
         entriesList.appendChild(card);
       }
@@ -781,6 +882,7 @@
     }
 
     async function openAddModal() {
+      if (!isAdmin) return;
       entryModalTitle.textContent = "新增詞彙";
       editIdInput.value = "";
       entryForm.reset();
@@ -791,6 +893,7 @@
     }
 
     async function openEditModal(id) {
+      if (!isAdmin) return;
       const target = entries.find((e) => e.id === id);
       if (!target) return;
       entryModalTitle.textContent = "編輯詞彙";
@@ -824,6 +927,7 @@
     }
 
     async function deleteEntry(id) {
+      if (!isAdmin) return;
       const target = entries.find((e) => e.id === id);
       if (!target) return;
       if (!confirm(`確定要刪除「${target.word}」嗎？`)) return;
@@ -878,6 +982,7 @@
 
     entryForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!isAdmin) return;
       const word = wordInput.value.trim();
       const meaning = meaningInput.value.trim();
       if (!word || !meaning) return;
@@ -995,11 +1100,11 @@
     async function syncFromCloud(silent = false) {
       const url = (cloudConfig.url || "").trim();
       if (!url) {
-        if (!silent) alert("請先在「雲端設定」填入網址。");
+        if (!silent && isAdmin) alert("請先在「雲端設定」填入網址。");
         return;
       }
 
-      setStatus("抓取雲端中...");
+      if (isAdmin) setStatus("抓取雲端中...");
       try {
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1025,14 +1130,50 @@
 
         mergeCloudEntries(parsed);
         await renderEntries();
-        setStatus(`已同步 ${parsed.length} 筆雲端資料`);
+        if (isAdmin) setStatus(`已同步 ${parsed.length} 筆雲端資料`);
       } catch (err) {
-        setStatus("雲端抓取失敗，已保留本機資料");
-        if (!silent) {
+        if (isAdmin) setStatus("雲端抓取失敗，已保留本機資料");
+        if (!silent && isAdmin) {
           alert("無法抓取雲端資料，請確認網址是否已公開發佈（CSV 或 JSON）。");
         }
       }
     }
+
+    roleToggleBtn.addEventListener("click", () => {
+      if (isAdmin) {
+        isAdmin = false;
+        localStorage.setItem(STORAGE_ADMIN_KEY, "0");
+        applyRoleUI();
+        renderEntries();
+      } else {
+        adminPassInput.value = "";
+        adminLoginModal.classList.add("open");
+        adminPassInput.focus();
+      }
+    });
+
+    document.getElementById("closeLoginModalBtn").addEventListener("click", () => {
+      adminLoginModal.classList.remove("open");
+    });
+
+    adminLoginModal.addEventListener("click", (e) => {
+      if (e.target === adminLoginModal) adminLoginModal.classList.remove("open");
+    });
+
+    adminLoginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (adminPassInput.value === adminPass) {
+        isAdmin = true;
+        localStorage.setItem(STORAGE_ADMIN_KEY, "1");
+        adminLoginModal.classList.remove("open");
+        applyRoleUI();
+        renderEntries();
+        setStatus("已切換為管理員模式");
+      } else {
+        alert("密碼不正確，請再試一次。");
+        adminPassInput.focus();
+      }
+    });
 
     searchInput.addEventListener("input", () => {
       searchQuery = searchInput.value;
@@ -1059,8 +1200,10 @@
     });
 
     document.getElementById("cloudModalBtn").addEventListener("click", () => {
+      if (!isAdmin) return;
       cloudUrlInput.value = cloudConfig.url || "";
       autoSyncCheckbox.checked = Boolean(cloudConfig.autoSync);
+      newAdminPassInput.value = "";
       cloudModal.classList.add("open");
     });
 
@@ -1072,31 +1215,41 @@
       if (e.target === cloudModal) cloudModal.classList.remove("open");
     });
 
-    document.getElementById("saveCloudBtn").addEventListener("click", () => {
+    function saveCloudAndPassword() {
       cloudConfig = {
         url: cloudUrlInput.value.trim(),
         autoSync: autoSyncCheckbox.checked
       };
       saveCloudConfig();
+
+      const nextPass = newAdminPassInput.value.trim();
+      if (nextPass) {
+        adminPass = nextPass;
+        localStorage.setItem(STORAGE_PASS_KEY, adminPass);
+      }
+    }
+
+    document.getElementById("saveCloudBtn").addEventListener("click", () => {
+      if (!isAdmin) return;
+      saveCloudAndPassword();
       cloudModal.classList.remove("open");
-      setStatus("已儲存雲端設定");
+      setStatus("已儲存設定");
     });
 
     document.getElementById("saveAndSyncBtn").addEventListener("click", async () => {
-      cloudConfig = {
-        url: cloudUrlInput.value.trim(),
-        autoSync: autoSyncCheckbox.checked
-      };
-      saveCloudConfig();
+      if (!isAdmin) return;
+      saveCloudAndPassword();
       cloudModal.classList.remove("open");
       await syncFromCloud(false);
     });
 
     document.getElementById("syncBtn").addEventListener("click", () => {
+      if (!isAdmin) return;
       syncFromCloud(false);
     });
 
     document.getElementById("clearAllBtn").addEventListener("click", async () => {
+      if (!isAdmin) return;
       if (!confirm("確定要清空目前所有本機詞彙與錄音檔案嗎？")) return;
       entries = [];
       saveEntries();

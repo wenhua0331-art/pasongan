@@ -848,18 +848,24 @@
     // 詞性篩選項目（第二層篩選）
     const POS_OPTIONS = ["全部詞性", "名詞", "動詞", "形容詞", "數量詞", "其他"];
 
-    // 舊分類名稱自動相容對應（確保試算表舊分類不會遺失）
-    function normalizeCategory(raw) {
+    // 舊分類名稱自動相容對應（確保試算表舊分類不會遺失，並能精準歸入貝類、藻類、地質與星相）
+    function normalizeCategory(raw, contextText = "") {
       const val = String(raw || "").trim();
+      const ctx = String(contextText || "").trim();
       if (!val) return "日常與心情";
       if (CATEGORY_META_MAP.has(val)) return val;
-      if (val === "海洋裡的") return "貝類";
-      if (["地質地形", "地質相關", "地質", "星象", "星星", "天文", "自然現象", "時間"].includes(val)) return "地質與星相";
+      if (val === "海洋裡的" || val.includes("海") || val.includes("貝") || val.includes("螺")) {
+        if (/藻|海菜|海髮/.test(ctx)) return "藻類";
+        if (/魚|蝦|蟹|鯨|豚|海龜|海參|海膽/.test(ctx)) return "動物";
+        return "貝類";
+      }
+      if (val.includes("藻")) return "藻類";
+      if (val.includes("地質") || val.includes("星") || val.includes("天文") || ["時間", "自然現象", "地形"].includes(val)) {
+        return "地質與星相";
+      }
       if (["日常生活", "心情用語", "生活用語", "心情", "物品", "動作", "疾病", "其他", "數量詞"].includes(val)) return "日常與心情";
       if (["植物類", "野菜"].includes(val)) return "植物";
       if (["動物類", "魚類", "鳥類"].includes(val)) return "動物";
-      if (["海藻", "海菜"].includes(val)) return "藻類";
-      if (["貝類與螺類", "螺貝類"].includes(val)) return "貝類";
       if (["服飾", "傳統服飾"].includes(val)) return "族服";
       if (["親屬", "稱謂"].includes(val)) return "親屬關係";
       return "日常與心情";
@@ -1516,7 +1522,7 @@
           id: String(cols[idIdx] || `cloud_${r}`).trim(),
           word,
           meaning,
-          category: normalizeCategory(cols[catIdx]),
+          category: normalizeCategory(cols[catIdx], `${word} ${meaning} ${cols[noteIdx] || ""}`),
           pos: posIdx !== -1 ? normalizePos(cols[posIdx]) : "",
           example: String(cols[exIdx] || "").trim(),
           translation: String(cols[transIdx] || "").trim(),
@@ -1530,20 +1536,20 @@
     }
 
     function mergeCloudEntries(cloudRows) {
-      const map = new Map();
+      const prevMap = new Map();
       entries.forEach((item) => {
-        map.set(item.id, item);
+        prevMap.set(item.id, item);
       });
 
-      cloudRows.forEach((row) => {
-        const existing = map.get(row.id);
-        map.set(row.id, {
+      // 以雲端最新試算表資料為主體，並保留本機已錄製的音檔標記
+      entries = cloudRows.map((row) => {
+        const existing = prevMap.get(row.id);
+        return {
           ...row,
           hasAudio: existing ? Boolean(existing.hasAudio) : false
-        });
+        };
       });
 
-      entries = Array.from(map.values());
       saveEntries();
     }
 
@@ -1558,15 +1564,18 @@
         const json = JSON.parse(trimmed);
         const list = Array.isArray(json) ? json : (json.data || json.entries || []);
         return list.map((item, idx) => {
+          const word = String(item.word || item.amis || "").trim();
+          const meaning = String(item.meaning || item.chinese || "").trim();
+          const note = String(item.note || item.remark || "").trim();
           return {
             id: String(item.id || `cloud_${idx + 1}`),
-            word: String(item.word || item.amis || "").trim(),
-            meaning: String(item.meaning || item.chinese || "").trim(),
-            category: normalizeCategory(item.category),
+            word,
+            meaning,
+            category: normalizeCategory(item.category, `${word} ${meaning} ${note}`),
             pos: normalizePos(item.pos || item.partOfSpeech || ""),
             example: String(item.example || "").trim(),
             translation: String(item.translation || "").trim(),
-            note: String(item.note || item.remark || "").trim(),
+            note,
             audioUrl: String(item.audio || item.audioUrl || "").trim(),
             hasAudio: false
           };
